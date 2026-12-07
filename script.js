@@ -1,5 +1,5 @@
 /* ============================================
-   STELLA LANDING PAGE — Conversion Optimised
+   CATY LANDING PAGE — Conversion Optimised
    ============================================ */
 
 // ============================================
@@ -35,7 +35,7 @@ function getSessionId() {
 const Tracker = {
     data: {
         sessionId: getSessionId(),
-        model: 'stella',
+        model: 'caty',
         timestamp: new Date().toISOString(),
         pageUrl: window.location.href,
         referrer: document.referrer || 'direct',
@@ -336,9 +336,9 @@ async function initLocationBadge() {
     
     const tagline = document.getElementById('hero-tagline');
     if (tagline && !isRestricted && city) {
-        tagline.textContent = `${city} girl ready to keep you company tonight 💦 Get my Free Solo Video when you subscribe`;
+        tagline.textContent = `${city} girl ready to keep you company tonight 💦 Come talk to me`;
     } else if (tagline) {
-        tagline.textContent = `Girl ready to keep you company tonight 💦 Get my Free Solo Video when you subscribe`;
+        tagline.textContent = `Girl ready to keep you company tonight 💦 Come talk to me`;
     }
 
 
@@ -492,7 +492,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Push to Supabase after 3 seconds (initial page view data)
     setTimeout(() => Tracker.pushToSupabase(), 3000);
 
-    console.log('🔥 Stella Landing Page loaded');
+    console.log('🔥 Caty Landing Page loaded');
     console.log('📊 Tracking active - Session:', Tracker.data.sessionId);
 });
 
