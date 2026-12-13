@@ -475,7 +475,7 @@
             <div class="stat-card">
                 <div class="label">Total Visitors</div>
                 <div class="value pink" id="total-visitors">0</div>
-                <div class="sub">Unique sessions</div>
+                <div class="sub" id="visitors-sub">Unique sessions</div>
             </div>
             <div class="stat-card">
                 <div class="label">Fanvue Clicks</div>
@@ -693,32 +693,68 @@
             renderDashboard();
         }
 
+        // Visits written by tracker builds from before the dedupe fix contain
+        // several rows per visit (page view, tab hide, CTA click). Collapse them
+        // to one session so every number here reflects real visitors.
+        let rawVisitRows = 0;
+
+        function referrerHost(value) {
+            if (!value || value === 'direct') return 'direct';
+            try {
+                return new URL(value).hostname.replace(/^www\./, '');
+            } catch (e) {
+                return value;
+            }
+        }
+
         async function fetchVisits() {
             try {
-                const res = await fetch(`${SUPABASE_URL}/rest/v1/visits?order=timestamp.desc&limit=500`, {
-                    headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
-                });
-                if (res.ok) {
-                    const data = await res.json();
-                    allSessions = data.map(v => ({
-                        sessionId: v.session_id,
-                        model: v.model,
-                        timestamp: v.timestamp,
-                        pageUrl: v.page_url,
-                        referrer: v.referrer || 'direct',
-                        utmSource: v.utm_source,
-                        deviceType: v.device_type,
-                        screenSize: v.screen_size,
-                        language: v.language,
-                        timezone: v.timezone,
-                        scrollDepth: v.scroll_depth || 0,
-                        timeOnPage: v.time_on_page || 0,
-                        ctaClicks: v.cta_clicks || 0,
-                        fanvueClicked: v.fanvue_clicked || false,
-                        location: { city: v.location_city, country: v.location_country, countryCode: v.location_country_code, isp: v.location_isp },
-                        events: v.events || []
-                    }));
+                // PostgREST caps a single response at 1000 rows, so page through
+                // everything instead of only ever seeing the newest 500.
+                const PAGE = 1000;
+                let rows = [];
+                for (let offset = 0; offset < 20000; offset += PAGE) {
+                    const res = await fetch(
+                        `${SUPABASE_URL}/rest/v1/visits?order=timestamp.desc&limit=${PAGE}&offset=${offset}`,
+                        { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` } }
+                    );
+                    if (!res.ok) break;
+                    const page = await res.json();
+                    rows = rows.concat(page);
+                    if (page.length < PAGE) break;
                 }
+                rawVisitRows = rows.length;
+
+                const mapped = rows.map(v => ({
+                    sessionId: v.session_id,
+                    model: v.model,
+                    timestamp: v.timestamp,
+                    pageUrl: v.page_url,
+                    referrer: referrerHost(v.referrer),
+                    utmSource: v.utm_source,
+                    deviceType: v.device_type,
+                    screenSize: v.screen_size,
+                    language: v.language,
+                    timezone: v.timezone,
+                    scrollDepth: v.scroll_depth || 0,
+                    timeOnPage: v.time_on_page || 0,
+                    ctaClicks: v.cta_clicks || 0,
+                    fanvueClicked: v.fanvue_clicked || false,
+                    location: { city: v.location_city, country: v.location_country, countryCode: v.location_country_code, isp: v.location_isp },
+                    events: v.events || []
+                }));
+
+                // Keep the most complete copy of each session (highest time on
+                // page) so heartbeats / CTA clicks patched in later aren't lost.
+                const bySession = new Map();
+                mapped.forEach(s => {
+                    const prev = bySession.get(s.sessionId);
+                    if (!prev || (s.timeOnPage || 0) >= (prev.timeOnPage || 0)) {
+                        bySession.set(s.sessionId, s);
+                    }
+                });
+                allSessions = Array.from(bySession.values())
+                    .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
             } catch (e) { console.error('Error fetching visits:', e); }
         }
 
@@ -812,6 +848,12 @@
             const bounced = allSessions.filter(s => !s.fanvueClicked).length;
             const bounceRate = totalVisitors > 0 ? ((bounced / totalVisitors) * 100).toFixed(1) : 0;
             document.getElementById('total-visitors').textContent = totalVisitors;
+            const visitorsSub = document.getElementById('visitors-sub');
+            if (visitorsSub) {
+                visitorsSub.textContent = rawVisitRows > totalVisitors
+                    ? 'Unique sessions · ' + rawVisitRows + ' raw rows'
+                    : 'Unique sessions';
+            }
             document.getElementById('total-clicks').textContent = totalClicks;
             document.getElementById('click-rate').textContent = 'CTR: ' + ctr + '%';
             document.getElementById('avg-time').textContent = formatTime(avgTime);

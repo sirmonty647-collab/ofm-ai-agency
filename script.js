@@ -13,19 +13,39 @@ const SUPABASE_KEY = 'sb_publishable_9qzgTB6orAb-MSJO8s5qAg_2XLRxTOL';
 // ============================================
 const CONFIG = {
     SESSION_KEY: 'stella_session',
+    SESSION_SEEN_KEY: 'stella_session_seen',
     AGE_VERIFIED_KEY: 'stella_age_verified',
-    FANVUE_URL: 'https://www.fanvue.com/stellacatalina'
+    VISIT_KEY: 'stella_visit_row',
+    // A visitor who comes back after a break is a new session (and therefore a
+    // new row). Without this the session id lives in localStorage forever and
+    // returning visitors would patch their old row instead of being counted.
+    SESSION_TIMEOUT_MS: 30 * 60 * 1000
 };
+
+// ============================================
+// PREVIEW GUARD
+// Local previews (localhost / 127.0.0.1 / file://) must never write to the
+// live Supabase project, otherwise local test loads pollute real traffic.
+// ============================================
+const IS_LOCAL_PREVIEW =
+    window.location.protocol === 'file:' ||
+    ['localhost', '127.0.0.1', '0.0.0.0', ''].indexOf(window.location.hostname) !== -1;
+
+const TRACKING_ENABLED = !IS_LOCAL_PREVIEW;
 
 // ============================================
 // SESSION MANAGEMENT
 // ============================================
 function getSessionId() {
     let session = localStorage.getItem(CONFIG.SESSION_KEY);
-    if (!session) {
+    const lastSeen = parseInt(localStorage.getItem(CONFIG.SESSION_SEEN_KEY) || '0', 10);
+    const expired = lastSeen > 0 && (Date.now() - lastSeen) > CONFIG.SESSION_TIMEOUT_MS;
+
+    if (!session || expired) {
         session = 'sess_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
         localStorage.setItem(CONFIG.SESSION_KEY, session);
     }
+    localStorage.setItem(CONFIG.SESSION_SEEN_KEY, String(Date.now()));
     return session;
 }
 
@@ -38,7 +58,7 @@ const Tracker = {
         model: 'caty',
         timestamp: new Date().toISOString(),
         pageUrl: window.location.href,
-        referrer: document.referrer || 'direct',
+        referrer: getReferrerHost(),
         utmSource: getUtmSource(),
         userAgent: navigator.userAgent,
         deviceType: getDeviceType(),
@@ -54,7 +74,17 @@ const Tracker = {
         events: []
     },
 
+    // Whether this session already has a row in the visits table. Seeded from
+    // localStorage so a reload updates the existing row instead of inserting a
+    // second one for the same visitor.
+    rowExists: false,
+
+    // A single INSERT in flight at a time. Without this the 3s delayed push and
+    // a fast CTA click could both POST before rowExists flips.
+    insertInFlight: null,
+
     init() {
+        this.rowExists = localStorage.getItem(CONFIG.VISIT_KEY) === this.data.sessionId;
         this.trackEvent('page_view', {});
         this.startScrollTracking();
         this.startTimeTracking();
@@ -108,6 +138,7 @@ const Tracker = {
     },
 
     async getLocation() {
+        if (!TRACKING_ENABLED) return;
         try {
             const res = await fetch('https://ipapi.co/json/');
             const data = await res.json();
@@ -162,68 +193,98 @@ const Tracker = {
     },
 
     async pushHeartbeat() {
-        try {
-            // Upsert: update the visit row with latest time_on_page + add heartbeat event
-            // We use PATCH to update the existing session's events array
-            const payload = {
-                time_on_page: this.data.timeOnPage,
-                scroll_depth: this.data.scrollDepth,
-                events: this.data.events
-            };
+        if (!TRACKING_ENABLED) return;
+        // No row for this session yet — create it rather than patching nothing.
+        if (!this.rowExists) {
+            await this.pushToSupabase();
+            return;
+        }
+        await this.updateRow();
+    },
 
-            await fetch(`${SUPABASE_URL}/rest/v1/visits?session_id=eq.${encodeURIComponent(this.data.sessionId)}`, {
-                method: 'PATCH',
-                headers: {
-                    'apikey': SUPABASE_KEY,
-                    'Authorization': `Bearer ${SUPABASE_KEY}`,
-                    'Content-Type': 'application/json',
-                    'Prefer': 'return=minimal'
-                },
-                body: JSON.stringify(payload),
+    // Single source of truth for the mutable columns. Identity columns
+    // (session_id / timestamp) are added only on INSERT.
+    payload() {
+        return {
+            model: this.data.model,
+            page_url: this.data.pageUrl,
+            referrer: this.data.referrer,
+            utm_source: this.data.utmSource,
+            device_type: this.data.deviceType,
+            screen_size: this.data.screenSize,
+            language: this.data.language,
+            timezone: this.data.timezone,
+            scroll_depth: this.data.scrollDepth,
+            time_on_page: this.data.timeOnPage,
+            cta_clicks: this.data.ctaClicks,
+            fanvue_clicked: this.data.fanvueClicked,
+            location_city: this.data.location?.city || null,
+            location_country: this.data.location?.country || null,
+            location_country_code: this.data.location?.countryCode || null,
+            location_isp: this.data.location?.isp || null,
+            events: this.data.events
+        };
+    },
+
+    headers() {
+        return {
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${SUPABASE_KEY}`,
+            'Content-Type': 'application/json',
+            'Prefer': 'return=minimal'
+        };
+    },
+
+    // ONE row per session. The first call INSERTs and records that in
+    // localStorage; every later call (page exit, CTA click, heartbeat) PATCHes
+    // that same row. Previously every call was an unconditional POST, which
+    // wrote up to 7 rows for a single visit.
+    async pushToSupabase() {
+        if (!TRACKING_ENABLED) return;
+        if (this.insertInFlight) return this.insertInFlight;
+        if (this.rowExists) return this.updateRow();
+        this.insertInFlight = this.insertRow().finally(() => {
+            this.insertInFlight = null;
+        });
+        return this.insertInFlight;
+    },
+
+    async insertRow() {
+        try {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/visits`, {
+                method: 'POST',
+                headers: this.headers(),
+                body: JSON.stringify({
+                    session_id: this.data.sessionId,
+                    timestamp: this.data.timestamp,
+                    ...this.payload()
+                }),
                 keepalive: true
             });
+
+            if (res.ok) {
+                this.rowExists = true;
+                try {
+                    localStorage.setItem(CONFIG.VISIT_KEY, this.data.sessionId);
+                } catch (e) {
+                    // Private mode / storage full — in-memory flag still works.
+                }
+            }
         } catch (e) {
-            // Silent fail — heartbeat isn't critical
+            console.log('Supabase insert error:', e);
         }
     },
 
-    async pushToSupabase() {
+    async updateRow() {
         try {
-            const payload = {
-                session_id: this.data.sessionId,
-                model: this.data.model,
-                timestamp: this.data.timestamp,
-                page_url: this.data.pageUrl,
-                referrer: this.data.referrer,
-                utm_source: this.data.utmSource,
-                device_type: this.data.deviceType,
-                screen_size: this.data.screenSize,
-                language: this.data.language,
-                timezone: this.data.timezone,
-                scroll_depth: this.data.scrollDepth,
-                time_on_page: this.data.timeOnPage,
-                cta_clicks: this.data.ctaClicks,
-                fanvue_clicked: this.data.fanvueClicked,
-                location_city: this.data.location?.city || null,
-                location_country: this.data.location?.country || null,
-                location_country_code: this.data.location?.countryCode || null,
-                location_isp: this.data.location?.isp || null,
-                events: this.data.events
-            };
-
-            await fetch(`${SUPABASE_URL}/rest/v1/visits`, {
-                method: 'POST',
-                headers: {
-                    'apikey': SUPABASE_KEY,
-                    'Authorization': `Bearer ${SUPABASE_KEY}`,
-                    'Content-Type': 'application/json',
-                    'Prefer': 'return=minimal'
-                },
-                body: JSON.stringify(payload),
+            await fetch(`${SUPABASE_URL}/rest/v1/visits?session_id=eq.${encodeURIComponent(this.data.sessionId)}`, {
+                method: 'PATCH',
+                headers: this.headers(),
+                body: JSON.stringify(this.payload()),
                 keepalive: true
             });
         } catch (e) {
-            console.log('Supabase push error:', e);
+            console.log('Supabase update error:', e);
         }
     },
 
@@ -245,6 +306,21 @@ function getDeviceType() {
 function getUtmSource() {
     const params = new URLSearchParams(window.location.search);
     return params.get('utm_source') || params.get('source') || params.get('ref') || null;
+}
+
+// Store the referring host only (e.g. "ck.juicyads.com") instead of the full
+// URL. JuicyAds sends 400-character getjuicy.php URLs carrying click/zone IDs;
+// keeping just the host makes the table groupable and stops leaking campaign
+// identifiers into a world-readable table.
+function getReferrerHost() {
+    const raw = document.referrer;
+    if (!raw) return 'direct';
+    try {
+        const host = new URL(raw).hostname.replace(/^www\./, '');
+        return host || 'direct';
+    } catch (e) {
+        return 'direct';
+    }
 }
 
 // ============================================
