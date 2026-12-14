@@ -15,7 +15,6 @@ const CONFIG = {
     SESSION_KEY: 'stella_session',
     SESSION_SEEN_KEY: 'stella_session_seen',
     AGE_VERIFIED_KEY: 'stella_age_verified',
-    VISIT_KEY: 'stella_visit_row',
     // A visitor who comes back after a break is a new session (and therefore a
     // new row). Without this the session id lives in localStorage forever and
     // returning visitors would patch their old row instead of being counted.
@@ -55,7 +54,7 @@ function getSessionId() {
 const Tracker = {
     data: {
         sessionId: getSessionId(),
-        model: 'caty',
+        model: document.body.dataset.model || 'caty',
         timestamp: new Date().toISOString(),
         pageUrl: window.location.href,
         referrer: getReferrerHost(),
@@ -74,17 +73,7 @@ const Tracker = {
         events: []
     },
 
-    // Whether this session already has a row in the visits table. Seeded from
-    // localStorage so a reload updates the existing row instead of inserting a
-    // second one for the same visitor.
-    rowExists: false,
-
-    // A single INSERT in flight at a time. Without this the 3s delayed push and
-    // a fast CTA click could both POST before rowExists flips.
-    insertInFlight: null,
-
     init() {
-        this.rowExists = localStorage.getItem(CONFIG.VISIT_KEY) === this.data.sessionId;
         this.trackEvent('page_view', {});
         this.startScrollTracking();
         this.startTimeTracking();
@@ -100,6 +89,8 @@ const Tracker = {
             ...metadata
         };
         this.data.events.push(event);
+        // Keeps the request small enough to send while the page is closing
+        if (this.data.events.length > 100) this.data.events.splice(1, 1);
         this.save();
     },
 
@@ -193,17 +184,11 @@ const Tracker = {
     },
 
     async pushHeartbeat() {
-        if (!TRACKING_ENABLED) return;
-        // No row for this session yet — create it rather than patching nothing.
-        if (!this.rowExists) {
-            await this.pushToSupabase();
-            return;
-        }
-        await this.updateRow();
+        await this.pushToSupabase();
     },
 
-    // Single source of truth for the mutable columns. Identity columns
-    // (session_id / timestamp) are added only on INSERT.
+    // Single source of truth for the mutable columns. The database
+    // function keeps one row per session_id.
     payload() {
         return {
             model: this.data.model,
@@ -235,57 +220,45 @@ const Tracker = {
         };
     },
 
-    // ONE row per session. The first call INSERTs and records that in
-    // localStorage; every later call (page exit, CTA click, heartbeat) PATCHes
-    // that same row. Previously every call was an unconditional POST, which
-    // wrote up to 7 rows for a single visit.
+    // One database function creates or updates this session's row, so the
+    // public key needs no direct access to the visits table.
     async pushToSupabase() {
         if (!TRACKING_ENABLED) return;
-        if (this.insertInFlight) return this.insertInFlight;
-        if (this.rowExists) return this.updateRow();
-        this.insertInFlight = this.insertRow().finally(() => {
-            this.insertInFlight = null;
-        });
-        return this.insertInFlight;
-    },
-
-    async insertRow() {
         try {
-            const res = await fetch(`${SUPABASE_URL}/rest/v1/visits`, {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/track_visit`, {
                 method: 'POST',
                 headers: this.headers(),
-                body: JSON.stringify({
+                body: JSON.stringify({ p: {
                     session_id: this.data.sessionId,
                     timestamp: this.data.timestamp,
                     ...this.payload()
-                }),
+                } }),
                 keepalive: true
             });
-
-            if (res.ok) {
-                this.rowExists = true;
-                try {
-                    localStorage.setItem(CONFIG.VISIT_KEY, this.data.sessionId);
-                } catch (e) {
-                    // Private mode / storage full — in-memory flag still works.
-                }
-            }
+            // 404 = the database function isn't installed yet
+            if (res.status === 404) await this.insertDirect();
+            else if (!res.ok) console.warn('Tracking failed:', res.status);
         } catch (e) {
-            console.log('Supabase insert error:', e);
+            console.log('Tracking error:', e);
         }
     },
 
-    async updateRow() {
-        try {
-            await fetch(`${SUPABASE_URL}/rest/v1/visits?session_id=eq.${encodeURIComponent(this.data.sessionId)}`, {
-                method: 'PATCH',
-                headers: this.headers(),
-                body: JSON.stringify(this.payload()),
-                keepalive: true
-            });
-        } catch (e) {
-            console.log('Supabase update error:', e);
-        }
+    // Stopgap until sql/2026-12-15-step1-add.sql has been run: add a row on the
+    // first save and after each new click. The dashboard merges them by session.
+    async insertDirect() {
+        const key = this.data.sessionId + ':' + this.data.ctaClicks;
+        if (this.savedKey === key) return;
+        this.savedKey = key;
+        await fetch(`${SUPABASE_URL}/rest/v1/visits`, {
+            method: 'POST',
+            headers: this.headers(),
+            body: JSON.stringify({
+                session_id: this.data.sessionId,
+                timestamp: this.data.timestamp,
+                ...this.payload()
+            }),
+            keepalive: true
+        });
     },
 
     getData() {
@@ -412,7 +385,7 @@ async function initLocationBadge() {
     
     const tagline = document.getElementById('hero-tagline');
     if (tagline && !isRestricted && city) {
-        tagline.textContent = `${city} girl ready to keep you company tonight 💦 Come talk to me`;
+        tagline.textContent = `Hey ${city} 👋 come keep me company tonight 💦`;
     } else if (tagline) {
         tagline.textContent = `Girl ready to keep you company tonight 💦 Come talk to me`;
     }
