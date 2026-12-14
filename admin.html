@@ -427,10 +427,11 @@
     <div id="login-screen">
         <div class="login-box">
             <h1>🔐 Dashboard</h1>
-            <p>Enter password to view analytics</p>
-            <input type="password" id="password-input" placeholder="Enter password..." autocomplete="off">
+            <p>Sign in to view analytics</p>
+            <input type="email" id="email-input" placeholder="Email" autocomplete="username">
+            <input type="password" id="password-input" placeholder="Password" autocomplete="current-password">
             <button onclick="handleLogin()">Unlock Dashboard</button>
-            <p class="login-error" id="login-error">Incorrect password. Try again.</p>
+            <p class="login-error" id="login-error">Sign-in failed. Try again.</p>
         </div>
     </div>
     <div id="dashboard">
@@ -525,6 +526,7 @@
             <button class="tab-btn" onclick="switchTab('sessions')">👤 Sessions</button>
             <button class="tab-btn" onclick="switchTab('leads')">📋 Leads</button>
             <button class="tab-btn" onclick="switchTab('outreach')">📤 Outreach Tracker</button>
+            <button class="tab-btn" onclick="switchTab('campaigns')">🎯 Ads &amp; Money</button>
         </div>
         <div class="tab-content active" id="tab-events">
             <div class="events-section">
@@ -595,6 +597,31 @@
                 </div>
             </div>
         </div>
+        <div class="tab-content" id="tab-campaigns">
+            <div class="events-section">
+                <h3>🎯 Each ad</h3>
+                <div style="overflow-x: auto;"><table class="events-table">
+                    <thead><tr><th>Campaign</th><th>Ad</th><th>Visits</th><th>Clicks</th><th>Click rate</th></tr></thead>
+                    <tbody id="ads-body"></tbody>
+                </table></div>
+            </div>
+            <div class="outreach-form" style="margin: 1.5rem 0;">
+                <h3>➕ Add a day</h3>
+                <label>Date</label><input type="date" id="day-date">
+                <label>Ad spend ($)</label><input type="number" id="day-spend" min="0" step="0.01">
+                <label>Profile views</label><input type="number" id="day-views" min="0">
+                <label>New subscribers</label><input type="number" id="day-subs" min="0">
+                <label>Revenue ($)</label><input type="number" id="day-revenue" min="0" step="0.01">
+                <button class="submit-btn" onclick="saveDay()">Save day</button>
+            </div>
+            <div class="events-section">
+                <h3>💰 Daily results</h3>
+                <div style="overflow-x: auto;"><table class="events-table">
+                    <thead><tr><th>Date</th><th>Spend</th><th>Ad clicks</th><th>Cost per click</th><th>Views</th><th>Subs</th><th>Cost per sub</th><th>Revenue</th><th>Profit</th></tr></thead>
+                    <tbody id="days-body"></tbody>
+                </table></div>
+            </div>
+        </div>
         <div class="tab-content" id="tab-outreach">
             <div class="outreach-grid">
                 <div class="outreach-form">
@@ -644,7 +671,6 @@
     <script>
         const SUPABASE_URL = 'https://wmiydawnybullqwnuqvq.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_9qzgTB6orAb-MSJO8s5qAg_2XLRxTOL';
-        const DASHBOARD_PASSWORD = 'stella2026';
         let allSessions = [];
         let allOutreach = [];
         let sourcesChart = null;
@@ -652,13 +678,56 @@
         let realtimeChart = null;
         let peakToday = 0;
 
-        function handleLogin() {
+        let auth = JSON.parse(localStorage.getItem('dash_session') || 'null');
+        localStorage.removeItem('dash_auth');
+
+        async function signIn(grant, body) {
+            const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=${grant}`, {
+                method: 'POST',
+                headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            if (!res.ok) return false;
+            auth = await res.json();
+            localStorage.setItem('dash_session', JSON.stringify(auth));
+            return true;
+        }
+
+        // Every database request goes through here, as the signed-in user
+        async function api(path, options = {}) {
+            const send = () => fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+                ...options,
+                headers: { ...options.headers, 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${auth?.access_token}` }
+            });
+            let res = await send();
+            if (res.status === 401) {
+                if (auth && await signIn('refresh_token', { refresh_token: auth.refresh_token })) res = await send();
+                else handleLogout();
+            }
+            return res;
+        }
+
+        // Visitors control some stored text, so strip anything that could run as code
+        function clean(value) {
+            if (typeof value === 'string') return value.replace(/[<>"'`]/g, '');
+            if (Array.isArray(value)) return value.map(clean);
+            if (value && typeof value === 'object') {
+                return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clean(v)]));
+            }
+            return value;
+        }
+
+        function showDashboard() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('dashboard').classList.add('active');
+        }
+
+        async function handleLogin() {
+            const email = document.getElementById('email-input').value.trim();
             const password = document.getElementById('password-input').value;
             const error = document.getElementById('login-error');
-            if (password === DASHBOARD_PASSWORD) {
-                localStorage.setItem('dash_auth', 'true');
-                document.getElementById('login-screen').classList.add('hidden');
-                document.getElementById('dashboard').classList.add('active');
+            if (await signIn('password', { email, password })) {
+                showDashboard();
                 loadData();
             } else {
                 error.style.display = 'block';
@@ -667,15 +736,13 @@
         }
 
         function handleLogout() {
-            localStorage.removeItem('dash_auth');
+            auth = null;
+            localStorage.removeItem('dash_session');
             document.getElementById('login-screen').classList.remove('hidden');
             document.getElementById('dashboard').classList.remove('active');
         }
 
-        if (localStorage.getItem('dash_auth') === 'true') {
-            document.getElementById('login-screen').classList.add('hidden');
-            document.getElementById('dashboard').classList.add('active');
-        }
+        if (auth) showDashboard();
 
         document.getElementById('password-input').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') handleLogin();
@@ -689,7 +756,7 @@
         }
 
         async function loadData() {
-            await Promise.all([fetchVisits(), fetchOutreach(), fetchLeads(), fetchBotStats()]);
+            await Promise.all([fetchDays(), fetchVisits(), fetchOutreach(), fetchLeads(), fetchBotStats()]);
             renderDashboard();
         }
 
@@ -714,13 +781,10 @@
                 const PAGE = 1000;
                 let rows = [];
                 for (let offset = 0; offset < 20000; offset += PAGE) {
-                    const res = await fetch(
-                        `${SUPABASE_URL}/rest/v1/visits?order=timestamp.desc&limit=${PAGE}&offset=${offset}`,
-                        { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` } }
-                    );
+                    const res = await api(`visits?order=timestamp.desc&limit=${PAGE}&offset=${offset}`);
                     if (!res.ok) break;
                     const page = await res.json();
-                    rows = rows.concat(page);
+                    rows = rows.concat(clean(page));
                     if (page.length < PAGE) break;
                 }
                 rawVisitRows = rows.length;
@@ -760,20 +824,16 @@
 
         async function fetchOutreach() {
             try {
-                const res = await fetch(`${SUPABASE_URL}/rest/v1/outreach?order=date.desc&limit=100`, {
-                    headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
-                });
-                if (res.ok) allOutreach = await res.json();
+                const res = await api(`outreach?order=date.desc&limit=100`);
+                if (res.ok) allOutreach = clean(await res.json());
             } catch (e) { console.error('Error fetching outreach:', e); }
         }
 
         async function fetchLeads() {
             try {
-                const res = await fetch(`${SUPABASE_URL}/rest/v1/leads?order=timestamp.desc&limit=500`, {
-                    headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
-                });
+                const res = await api(`leads?order=timestamp.desc&limit=500`);
                 if (res.ok) {
-                    const leads = await res.json();
+                    const leads = clean(await res.json());
                     renderLeads(leads);
                 }
             } catch (e) { console.error('Error fetching leads:', e); }
@@ -782,9 +842,7 @@
         async function fetchBotStats() {
             try {
                 const today = new Date().toISOString().split('T')[0];
-                const res = await fetch(`${SUPABASE_URL}/rest/v1/bot_stats?date=eq.${today}`, {
-                    headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
-                });
+                const res = await api(`bot_stats?date=eq.${today}`);
                 if (res.ok) {
                     const stats = await res.json();
                     if (stats.length > 0) {
@@ -793,9 +851,7 @@
                     }
                 }
                 // Also get total leads count
-                const totalRes = await fetch(`${SUPABASE_URL}/rest/v1/leads?select=id`, {
-                    headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
-                });
+                const totalRes = await api(`leads?select=id`);
                 if (totalRes.ok) {
                     const allLeads = await totalRes.json();
                     document.getElementById('total-leads').textContent = allLeads.length;
@@ -825,7 +881,69 @@
 
         function refreshData() { loadData(); }
 
+        let allDays = [];
+
+        async function fetchDays() {
+            try {
+                const res = await api('daily_stats?order=date.desc&limit=90');
+                if (res.ok) allDays = clean(await res.json());
+            } catch (e) { console.error('Error fetching daily stats:', e); }
+        }
+
+        async function saveDay() {
+            const date = document.getElementById('day-date').value;
+            if (!date) return alert('Please select a date.');
+            // Only filled boxes are sent, so a day can be completed in stages
+            const row = { model: 'caty', date };
+            const fields = { spend: 'day-spend', profile_views: 'day-views', new_subs: 'day-subs', revenue: 'day-revenue' };
+            for (const [column, id] of Object.entries(fields)) {
+                const value = document.getElementById(id).value;
+                if (value !== '') row[column] = Number(value);
+            }
+            const res = await api('daily_stats?on_conflict=model,date', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+                body: JSON.stringify(row)
+            });
+            if (!res.ok) return alert('Not saved. Has the database step been run?');
+            Object.values(fields).forEach(id => { document.getElementById(id).value = ''; });
+            await fetchDays();
+            renderCampaigns();
+        }
+
+        function renderCampaigns() {
+            const ads = new Map();
+            const adClicks = {};
+            allSessions.forEach(s => {
+                let q = new URLSearchParams();
+                try { q = new URL(s.pageUrl).searchParams; } catch (e) {}
+                const key = JSON.stringify([q.get('utm_campaign') || 'no tag', q.get('utm_content') || 'no tag']);
+                const ad = ads.get(key) || { visits: 0, clicks: 0 };
+                ad.visits++;
+                if (s.fanvueClicked) ad.clicks++;
+                ads.set(key, ad);
+                const fromAds = s.referrer.includes('juicyads') || s.utmSource === 'juicyads';
+                if (fromAds && s.fanvueClicked) {
+                    const day = new Date(s.timestamp).toLocaleDateString('en-CA');
+                    adClicks[day] = (adClicks[day] || 0) + 1;
+                }
+            });
+            document.getElementById('ads-body').innerHTML = [...ads].sort((a, b) => b[1].visits - a[1].visits).map(([key, ad]) => {
+                const [campaign, name] = JSON.parse(key);
+                return `<tr><td>${campaign}</td><td>${name}</td><td>${ad.visits}</td><td>${ad.clicks}</td><td>${(ad.clicks / ad.visits * 100).toFixed(1)}%</td></tr>`;
+            }).join('');
+
+            const money = v => v == null ? '-' : '$' + Number(v).toFixed(2);
+            const per = (cost, count) => cost != null && count ? money(cost / count) : '-';
+            document.getElementById('days-body').innerHTML = allDays.map(d => {
+                const clicks = adClicks[d.date] || 0;
+                const profit = d.spend != null && d.revenue != null ? money(d.revenue - d.spend) : '-';
+                return `<tr><td>${d.date}</td><td>${money(d.spend)}</td><td>${clicks}</td><td>${per(d.spend, clicks)}</td><td>${d.profile_views ?? '-'}</td><td>${d.new_subs ?? '-'}</td><td>${per(d.spend, d.new_subs)}</td><td>${money(d.revenue)}</td><td>${profit}</td></tr>`;
+            }).join('') || '<tr><td colspan="9" class="empty-state">No days added yet.</td></tr>';
+        }
+
         function renderDashboard() {
+            renderCampaigns();
             renderLiveStats();
             if (allSessions.length === 0) {
                 document.getElementById('total-visitors').textContent = '0';
@@ -1110,11 +1228,9 @@
             }
 
             try {
-                const res = await fetch(SUPABASE_URL + '/rest/v1/outreach', {
+                const res = await api('outreach', {
                     method: 'POST',
                     headers: {
-                        'apikey': SUPABASE_KEY,
-                        'Authorization': 'Bearer ' + SUPABASE_KEY,
                         'Content-Type': 'application/json',
                         'Prefer': 'return=minimal'
                     },
@@ -1166,10 +1282,10 @@
             URL.revokeObjectURL(url);
         }
 
-        setInterval(refreshData, 10000);
+        setInterval(() => { if (auth) refreshData(); }, 10000);
 
         document.addEventListener('DOMContentLoaded', () => {
-            if (localStorage.getItem('dash_auth') === 'true') {
+            if (auth) {
                 loadData();
             }
         });

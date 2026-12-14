@@ -1,3 +1,4 @@
+-- SUPERSEDED by the 2026-12-15 files. Do not run.
 -- ============================================================
 -- visits: let the tracker patch its own row, stop anonymous deletes.
 -- Run in Supabase dashboard -> SQL Editor (project wmiydawnybullqwnuqvq).
