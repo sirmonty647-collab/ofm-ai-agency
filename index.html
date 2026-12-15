@@ -4,108 +4,73 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Caty 💙</title>
-
-    <!-- SEO / Social preview (Telegram, WhatsApp, IG DM, Discord) -->
-    <meta name="description" content="Your sweetest fantasy 💙 Come talk to me now — instant access, no app needed.">
+    <meta name="description" content="Say hi to Caty on 2Fans and get a free pic back.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://stellav.baby/">
     <meta property="og:site_name" content="Caty">
     <meta property="og:title" content="Caty 💙">
-    <meta property="og:description" content="Your sweetest fantasy 💙 Come talk to me now — instant access, no app needed.">
+    <meta property="og:description" content="Say hi to Caty on 2Fans and get a free pic back.">
     <meta property="og:image" content="https://stellav.baby/og-image.jpg?v=2">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Caty 💙">
-    <meta name="twitter:description" content="Your sweetest fantasy 💙 Come talk to me now — instant access, no app needed.">
-    <meta name="twitter:image" content="https://stellav.baby/og-image.jpg?v=2">
-    <meta name="theme-color" content="#07070f">
-
+    <meta name="theme-color" content="#0b0e24">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💙</text></svg>">
     <link rel="preload" as="image" href="models/stella/hero-poster.webp?v=1" fetchpriority="high">
-    <link rel="stylesheet" href="styles.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
 </head>
 <body data-model="caty">
 
-    <!-- Age Verification Overlay -->
-    <div id="age-overlay" class="age-overlay">
+    <!-- Age gate (ids used by script.js) -->
+    <div id="age-overlay" class="age-overlay" role="dialog" aria-modal="true" aria-labelledby="age-title">
         <div class="age-modal">
-            <h2>🔞 18+ Only</h2>
-            <p>This site contains adult content. Please confirm you are at least 18 years of age.</p>
+            <h2 id="age-title">Are you 18 or older?</h2>
+            <p>This page links to adult content. You must be an adult to continue.</p>
             <div class="age-buttons">
-                <button id="age-yes" class="btn btn-primary">I am 18+</button>
-                <button id="age-no" class="btn btn-secondary">Leave</button>
+                <button id="age-yes" class="btn btn-solid">I'm 18+</button>
+                <button id="age-no" class="btn btn-ghost">Leave</button>
             </div>
         </div>
     </div>
 
-    <!-- ============================================ -->
-    <!-- HERO SECTION                                 -->
-    <!-- ============================================ -->
-    <section class="hero">
-        <canvas id="stars-canvas"></canvas>
-        <div class="hero-bg"></div>
-
-        
-        <div class="hero-content">
-            <!-- Photo -->
-            <div class="hero-image-wrapper">
-                <video id="hero-video" class="hero-image" width="260" height="260" muted loop playsinline preload="none" poster="models/stella/hero-poster.webp?v=1" aria-label="Caty">
-                    <source src="models/stella/hero.mp4?v=1" type="video/mp4">
-                </video>
-                <div class="hero-glow"></div>
-            </div>
-
-            <!-- Name + Active indicator -->
-            <h1 class="hero-name">Caty <span class="active-indicator"><span class="active-dot"></span> Active now</span></h1>
-
-            <!-- Tagline -->
-            <p class="hero-tagline" id="hero-tagline">Cosplayer gamer girl, come keep me company tn?</p>
-
-            <!-- Location badge — silent -->
-            <div class="location-badge" id="location-badge">
-                <span class="location-dot"></span>
-                <span id="location-text" class="location-text"></span>
-            </div>
-
-            <!-- ONE CTA BUTTON -->
-            <a href="https://2fans.io/u/catalina28" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-hero btn-pulse" id="cta-btn-hero">
-                💬 Come Talk To Me
-            </a>
-
-
-            <!-- Checkmarks -->
-            <div class="checkmarks">
-                <p class="checkmark-item">✅ Free to message — no payment needed</p>
-                <p class="checkmark-item">✅ Direct link to my real 2fans profile</p>
-                <p class="checkmark-item">✅ Instant access — I reply fast</p>
-            </div>
-
+    <main class="stage">
+        <div class="badge-wrap">
+            <article class="badge" id="badge">
+                <div class="badge-photo">
+                    <video id="hero-video" muted loop playsinline preload="none"
+                           poster="models/stella/hero-poster.webp?v=1" aria-label="Caty">
+                        <source src="models/stella/hero.mp4?v=1" type="video/mp4">
+                    </video>
+                </div>
+                <div class="badge-foot">
+                    <p class="badge-name">Caty</p>
+                    <p class="badge-role">Cosplay &amp; gaming</p>
+                </div>
+            </article>
         </div>
-    </section>
 
-    <!-- ============================================ -->
-    <!-- FINAL CTA                                    -->
-    <!-- ============================================ -->
-    <section class="gallery-section" id="final-cta">
-        <div class="gallery-cta">
-            <a href="https://2fans.io/u/catalina28" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-lg" id="cta-btn-gallery">
-                Talk to me now 💬
-            </a>
+        <div class="copy">
+            <h1>Say hi, get a free pic back.</h1>
+            <p class="tease">Tell me what you're in the mood for and I'll send you a free pic. Nothing too naughty. That part's on my 2Fans.</p>
+            <a href="https://2fans.io/u/catalina28" target="_blank" rel="noopener noreferrer"
+               class="btn btn-cta" id="cta-btn-hero">Message me on 2Fans</a>
+            <p class="note">Free to message. Mention you want your free pic. Opens 2Fans in a new tab.</p>
         </div>
-    </section>
+    </main>
 
-    <!-- Footer -->
+    <div class="dock" id="dock" aria-hidden="true">
+        <a href="https://2fans.io/u/catalina28" target="_blank" rel="noopener noreferrer"
+           class="btn btn-cta" id="cta-btn-gallery" tabindex="-1">Message me on 2Fans</a>
+    </div>
 
     <footer>
-        <div class="footer-content">
-            <p class="footer-disclaimer">18+ Only. All content is consensual and produced by adults.</p>
-            <p class="footer-copy">&copy; 2026 Caty. All rights reserved.</p>
-        </div>
+        <p>18+ only. Everyone featured is an adult and all content is consensual.</p>
+        <p>This page records visits and clicks (device, IP address, approximate location) to measure ads. Accounts and payments are handled by 2Fans.</p>
+        <p>&copy; 2026 Caty</p>
     </footer>
 
     <script src="script.js?v=20261216"></script>
+    <script src="landing.js"></script>
 </body>
 </html>
