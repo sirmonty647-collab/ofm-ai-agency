@@ -385,9 +385,9 @@ async function initLocationBadge() {
     
     const tagline = document.getElementById('hero-tagline');
     if (tagline && !isRestricted && city) {
-        tagline.textContent = `Hey ${city} 👋 come keep me company tonight 💦`;
+        tagline.textContent = `Cosplayer gamer girl based in ${city}, come keep me company tn?`;
     } else if (tagline) {
-        tagline.textContent = `Girl ready to keep you company tonight 💦 Come talk to me`;
+        tagline.textContent = `Cosplayer gamer girl, come keep me company tn?`;
     }
 
 
