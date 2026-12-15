@@ -201,7 +201,7 @@ footer { padding: 1.25rem 1.25rem 1.5rem; text-align: center; font-size: .8rem; 
     padding: 1.3rem 1.8rem;
     background: linear-gradient(180deg, #5873ff, var(--blue));
     border-color: #b9c6ff;
-    animation: ring 2.6s ease-out infinite;
+    animation: ring 2.6s ease-out infinite, nudge 4s ease-in-out infinite;
 }
 .btn-cta::before {
     content: "";
@@ -215,7 +215,7 @@ footer { padding: 1.25rem 1.25rem 1.5rem; text-align: center; font-size: .8rem; 
     margin-left: .6rem;
     transition: transform .2s ease;
 }
-.btn-cta:hover, .btn-cta:focus-visible { transform: translateY(-3px); box-shadow: 0 8px 0 var(--shadow), 0 0 28px rgba(93,115,255,.7); animation-play-state: paused; }
+.btn-cta:hover, .btn-cta:focus-visible { transform: translateY(-3px); box-shadow: 0 8px 0 var(--shadow), 0 0 28px rgba(93,115,255,.7); animation: none; }
 .btn-cta:hover::after, .btn-cta:focus-visible::after { transform: translateX(5px); }
 .btn-cta:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--shadow); }
 
@@ -230,4 +230,14 @@ footer { padding: 1.25rem 1.25rem 1.5rem; text-align: center; font-size: .8rem; 
 }
 @media (prefers-reduced-motion: reduce) {
     .btn-cta, .btn-cta::before { animation: none; }
+}
+
+/* Quick shake every 4s to point at the button */
+@keyframes nudge {
+    0%, 72%, 100% { transform: translateX(0) rotate(0); }
+    76% { transform: translateX(-6px) rotate(-1.2deg); }
+    80% { transform: translateX(6px) rotate(1.2deg); }
+    84% { transform: translateX(-5px) rotate(-1deg); }
+    88% { transform: translateX(5px) rotate(1deg); }
+    92% { transform: translateX(-2px) rotate(-.4deg); }
 }
