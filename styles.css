@@ -162,6 +162,8 @@ body {
     border: 3px solid rgba(30,144,255,0.3);
     position: relative;
     z-index: 1;
+    display: block;
+    background: #07070f;
     animation: float 6s ease-in-out infinite;
 }
 

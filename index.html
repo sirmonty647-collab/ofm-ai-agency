@@ -22,7 +22,7 @@
     <meta name="theme-color" content="#07070f">
 
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💙</text></svg>">
-    <link rel="preload" as="image" href="models/stella/hero.webp?v=2" fetchpriority="high">
+    <link rel="preload" as="image" href="models/stella/hero-poster.webp?v=1" fetchpriority="high">
     <link rel="stylesheet" href="styles.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -52,7 +52,9 @@
         <div class="hero-content">
             <!-- Photo -->
             <div class="hero-image-wrapper">
-                <img src="models/stella/hero.webp?v=2" alt="Caty" class="hero-image" width="260" height="260" fetchpriority="high" decoding="async">
+                <video id="hero-video" class="hero-image" width="260" height="260" muted loop playsinline preload="none" poster="models/stella/hero-poster.webp?v=1" aria-label="Caty">
+                    <source src="models/stella/hero.mp4?v=1" type="video/mp4">
+                </video>
                 <div class="hero-glow"></div>
             </div>
 
@@ -104,6 +106,6 @@
         </div>
     </footer>
 
-    <script src="script.js?v=20261215"></script>
+    <script src="script.js?v=20261216"></script>
 </body>
 </html>

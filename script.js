@@ -527,6 +527,26 @@ function initShootingStars() {
 }
 
 // ============================================
+// HERO VIDEO (looping PFP) — poster fallback
+// ============================================
+function initHeroVideo() {
+    const video = document.getElementById('hero-video');
+    if (!video) return;
+
+    // Reduced motion or data saver → leave the poster showing
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const connection = navigator.connection || {};
+    if (reduceMotion || connection.saveData || /(^|-)2g$/.test(connection.effectiveType || '')) return;
+
+    video.muted = true;
+    const attempt = video.play();
+    if (attempt && typeof attempt.catch === 'function') {
+        // Autoplay blocked (e.g. iOS Low Power Mode) — poster stays
+        attempt.catch(() => {});
+    }
+}
+
+// ============================================
 // INIT
 // ============================================
 document.addEventListener('DOMContentLoaded', () => {
@@ -535,6 +555,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initLocationBadge();
     initCTAButtons();
     initShootingStars();
+    initHeroVideo();
 
 
 
